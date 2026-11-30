@@ -150,8 +150,11 @@ test('Vercel serverless handler handles rewritten /api and /uploads routes clean
       '<!doctype html><html><head><meta name="seo-head-start" content="1" /><title>Old</title><meta name="seo-head-end" content="1" /></head><body><div id="root"></div><noscript>Old</noscript></body></html>';
     const customContent = structuredClone(savedAudio.body);
     customContent.profile.name = 'Ibrahim Abdullah';
+    customContent.profile.firstName = 'Baim';
     customContent.profile.email = 'contact@ibrahimabdullah.biz.id';
     customContent.education[0].school = 'Kampus Resmi Test';
+    customContent.settings.siteUrl = 'https://www.ibrahimabdullah.biz.id';
+    customContent.settings.seoTitle = 'IBRAHIM ABDULLAH';
     const rendered = renderDocumentHtml({
       templateHtml: sampleTemplate,
       content: customContent,
@@ -162,9 +165,16 @@ test('Vercel serverless handler handles rewritten /api and /uploads routes clean
     const seoHead = modScriptIdx !== -1 ? rendered.html.slice(0, modScriptIdx) : rendered.html;
     const seoNoscript = rendered.html.slice(rendered.html.lastIndexOf('<noscript>'));
     assert.match(seoHead, /window\.__INITIAL_CONTENT__=/);
-    assert.match(seoHead, /Portofolio Ibrahim Abdullah — Full Stack Developer, Parepare/);
+    assert.match(
+      seoHead,
+      /<title>Portofolio Ibrahim Abdullah — Full Stack Developer, Parepare \(Baim\) \| ibrahimabdullah\.biz\.id<\/title>/,
+    );
+    assert.match(seoHead, /property="og:site_name" content="Portofolio Ibrahim Abdullah"/);
+    assert.match(seoHead, /Ibrahim Abdullah Baim/);
     assert.match(seoHead, /Kampus Resmi Test/);
     assert.doesNotMatch(seoHead, /Universitas Nusantara/);
+    assert.match(seoNoscript, /Ibrahim Abdullah \(Baim\)/);
+    assert.match(seoNoscript, /ibrahimabdullah\.biz\.id/);
     assert.match(seoNoscript, /Kampus Resmi Test/);
     assert.doesNotMatch(seoNoscript, /Universitas Nusantara/);
     assert.match(seoHead, /contact@ibrahimabdullah\.biz\.id/);

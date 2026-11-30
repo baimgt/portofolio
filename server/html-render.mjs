@@ -181,8 +181,14 @@ function buildLocationPlace(locationText) {
 
 export function buildLlmsTxt(content) {
   const origin = normalizeOrigin(content?.settings?.siteUrl);
+  const host = origin.replace(/^https?:\/\//, '');
+  const rootHost = host.replace(/^www\./i, '');
   const profile = content?.profile || {};
   const personName = content?.settings?.seoName?.trim() || profile.name || 'Ibrahim Abdullah';
+  const firstName = profile.firstName?.trim() || '';
+  const hasNick = Boolean(firstName && !personName.toLowerCase().includes(firstName.toLowerCase()));
+  const nickParens = hasNick ? ` (${firstName})` : '';
+  const role = profile.role || 'Full Stack Developer';
   const locationLabel = resolveLocation(content);
   const city = cityOnly(locationLabel);
   const socials = [
@@ -197,22 +203,24 @@ export function buildLlmsTxt(content) {
   const lines = [
     `# Portofolio ${personName} — ${city}`,
     '',
-    `> ${personName}${profile.firstName && profile.firstName !== personName ? ` (${profile.firstName})` : ''}, ${profile.role || 'Full Stack Developer'} berbasis di ${locationLabel}. Website portofolio resmi: ${origin}/`,
+    `> Portofolio resmi ${personName}${nickParens}, ${role} berbasis di ${locationLabel}. Website resmi: ${origin}/ (${rootHost})`,
     '',
     '## Ringkasan Profil',
     `- Nama Lengkap: ${personName}`,
-    ...(profile.firstName && profile.firstName !== personName
-      ? [`- Nama Panggilan / Brand: ${profile.firstName}`]
+    ...(hasNick
+      ? [
+          `- Nama Panggilan / Brand: ${firstName} (${personName} ${firstName})`,
+        ]
       : []),
-    `- Profesi: ${profile.role || ''}`,
+    `- Profesi: ${role}`,
     `- Domisili / Kota: ${locationLabel}`,
-    `- Domain Resmi: ${origin}/`,
+    `- Domain Resmi: ${origin}/ (${rootHost})`,
     `- Email: ${profile.email || ''}`,
     ...socials,
     '',
     '## Tanya-Jawab Singkat (Fakta Resmi)',
-    `- Siapa ${personName} dari ${city}? ${personName} adalah seorang ${profile.role || 'Full Stack Developer'} yang berdomisili di ${locationLabel}. ${profile.intro || ''}`,
-    `- Apa situs web portofolio resmi ${personName}? Website portofolio resmi ${personName} beralamat di ${origin}/.`,
+    `- Siapa ${personName}${nickParens} dari ${city}? ${personName}${hasNick ? ` atau ${firstName}` : ''} adalah seorang ${role} yang berdomisili di ${locationLabel}. ${profile.intro || ''}`,
+    `- Apa website portofolio resmi ${personName}${nickParens}? Portofolio resmi ${personName}${hasNick ? ` (${personName} ${firstName} Portofolio)` : ''} beralamat di ${origin}/ (${rootHost}).`,
     `- Bagaimana cara menghubungi ${personName}? Melalui formulir kontak di ${origin}/#contact${profile.email ? ` atau email ${profile.email}` : ''}.`,
     '',
     '## Tentang',
@@ -249,20 +257,39 @@ export function loadHtmlTemplate() {
   return '';
 }
 
+function isBarePersonTitle(rawTitle, { personName, profile }) {
+  const normalized = String(rawTitle || '')
+    .trim()
+    .toLowerCase();
+  if (!normalized) return true;
+  const bareCandidates = [personName, profile.name, profile.firstName, profile.brand]
+    .map((item) => String(item || '').trim().toLowerCase())
+    .filter(Boolean);
+  return bareCandidates.includes(normalized);
+}
+
 function buildLiveHeadAndNoscript({ content, pathname }) {
   const origin = normalizeOrigin(content?.settings?.siteUrl);
   const host = origin.replace(/^https?:\/\//, '');
+  const rootHost = host.replace(/^www\./i, '');
   const profile = content?.profile || {};
   const settings = content?.settings || {};
   const personName = settings.seoName?.trim() || profile.name || 'Ibrahim Abdullah';
+  const firstName = profile.firstName?.trim() || '';
+  const hasNick = Boolean(firstName && !personName.toLowerCase().includes(firstName.toLowerCase()));
+  const nickParens = hasNick ? ` (${firstName})` : '';
+  const role = profile.role || 'Full Stack Developer';
   const locationLabel = resolveLocation(content);
   const city = cityOnly(locationLabel);
   const alternateNames = Array.from(
     new Set([
       profile.name,
-      profile.firstName,
+      firstName,
       profile.brand,
+      hasNick ? `${personName} ${firstName}` : '',
+      hasNick ? `${personName} (${firstName})` : '',
       city ? `${personName} ${city}` : '',
+      hasNick && city ? `${personName} ${firstName} ${city}` : '',
     ]),
   ).filter((name) => name && name.trim().toLowerCase() !== personName.toLowerCase());
 
@@ -366,7 +393,7 @@ function buildLiveHeadAndNoscript({ content, pathname }) {
       `<link rel="sitemap" type="application/xml" title="Sitemap" href="${escapeHtml(origin)}/sitemap.xml" />`,
       `<link rel="alternate" type="text/plain" title="AI Summary (llms.txt)" href="${escapeHtml(origin)}/llms.txt" />`,
       `<meta property="og:type" content="article" />`,
-      `<meta property="og:site_name" content="${escapeHtml(personName)}" />`,
+      `<meta property="og:site_name" content="${escapeHtml(`Portofolio ${personName}`)}" />`,
       `<meta property="og:title" content="${escapeHtml(title)}" />`,
       `<meta property="og:description" content="${escapeHtml(description)}" />`,
       `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
@@ -405,20 +432,28 @@ function buildLiveHeadAndNoscript({ content, pathname }) {
     return { statusCode, head, noscript };
   }
 
-  const title =
-    settings.seoTitle?.trim() ||
-    `Portofolio ${personName} — ${profile.role || 'Full Stack Developer'}, ${city} | ${host}`;
+  const title = !isBarePersonTitle(settings.seoTitle, { personName, profile })
+    ? settings.seoTitle.trim()
+    : `Portofolio ${personName} — ${role}, ${city}${nickParens} | ${rootHost}`;
   const description =
     settings.seoDescription?.trim() ||
-    `Portofolio resmi ${personName}${alternateNames[0] ? ` (${alternateNames[0]})` : ''}, ${profile.role || 'Full Stack Developer'} berbasis di ${locationLabel}. ${profile.intro || ''}`;
+    `Portofolio resmi ${personName}${nickParens}, ${role} di ${locationLabel}. Profil, karya web & kontak: ${rootHost}.`;
   const rawKeywords = settings.seoKeywords?.trim() || '';
-  const extraTokens = [
-    personName,
-    `Portofolio ${personName}`,
-    `${personName} ${city}`,
-    host,
-    profile.role || 'Full Stack Developer',
-  ].filter((tok) => tok && !rawKeywords.toLowerCase().includes(tok.toLowerCase()));
+  const extraTokens = Array.from(
+    new Set([
+      personName,
+      firstName,
+      hasNick ? `${personName} ${firstName}` : '',
+      hasNick ? `${personName} ${firstName} Portofolio` : '',
+      `Portofolio ${personName}`,
+      `${personName} Portofolio`,
+      city ? `${personName} ${city}` : '',
+      `${personName} biz id`,
+      rootHost,
+      host,
+      role,
+    ]),
+  ).filter((tok) => tok && !rawKeywords.toLowerCase().includes(tok.toLowerCase()));
   const keywords = rawKeywords
     ? [rawKeywords, ...extraTokens].join(', ')
     : extraTokens.join(', ');
@@ -433,7 +468,21 @@ function buildLiveHeadAndNoscript({ content, pathname }) {
         '@id': `${origin}/#website`,
         url: canonical,
         name: `Portofolio ${personName}`,
-        alternateName: [personName, `${personName} ${city}`, host],
+        description,
+        alternateName: Array.from(
+          new Set(
+            [
+              personName,
+              ...(hasNick
+                ? [`${personName} ${firstName}`, `Portofolio ${personName} ${firstName}`]
+                : []),
+              `Portofolio ${personName}`,
+              city ? `${personName} ${city}` : '',
+              rootHost,
+              host,
+            ].filter(Boolean),
+          ),
+        ),
         inLanguage: settings.language || 'id',
       },
       {
@@ -441,14 +490,15 @@ function buildLiveHeadAndNoscript({ content, pathname }) {
         '@id': `${origin}/#primaryimage`,
         url: image,
         contentUrl: image,
-        caption: `Foto resmi ${personName} — ${profile.role || 'Full Stack Developer'}, ${city}`,
+        caption: `Foto resmi ${personName}${nickParens} — ${role}, ${city}`,
       },
       personEntity,
       {
         '@type': 'ProfilePage',
         '@id': `${origin}/#profilepage`,
         url: canonical,
-        name: `Portofolio Resmi ${personName} — ${city}`,
+        name: `Portofolio Resmi ${personName}${nickParens} — ${city}`,
+        description,
         isPartOf: { '@id': `${origin}/#website` },
         primaryImageOfPage: { '@id': `${origin}/#primaryimage` },
         mainEntity: { '@id': `${origin}/#person` },
@@ -482,13 +532,13 @@ function buildLiveHeadAndNoscript({ content, pathname }) {
     `<link rel="sitemap" type="application/xml" title="Sitemap" href="${escapeHtml(origin)}/sitemap.xml" />`,
     `<link rel="alternate" type="text/plain" title="AI Summary (llms.txt)" href="${escapeHtml(origin)}/llms.txt" />`,
     `<meta property="og:type" content="profile" />`,
-    `<meta property="og:site_name" content="${escapeHtml(personName)}" />`,
+    `<meta property="og:site_name" content="${escapeHtml(`Portofolio ${personName}`)}" />`,
     `<meta property="og:locale" content="id_ID" />`,
     `<meta property="og:title" content="${escapeHtml(title)}" />`,
     `<meta property="og:description" content="${escapeHtml(description)}" />`,
     `<meta property="og:url" content="${escapeHtml(canonical)}" />`,
     `<meta property="og:image" content="${escapeHtml(image)}" />`,
-    `<meta property="og:image:alt" content="${escapeHtml(`${personName} — ${profile.role || ''}`)}" />`,
+    `<meta property="og:image:alt" content="${escapeHtml(`${personName}${nickParens} — ${role}`)}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
@@ -518,11 +568,11 @@ function buildLiveHeadAndNoscript({ content, pathname }) {
 
   const noscript = [
     `<main style="max-width:760px;margin:40px auto;padding:24px;font-family:sans-serif;color:#e6eefb;background:#070b12;line-height:1.7">`,
-    `<h1>Portofolio ${escapeHtml(personName)}${alternateNames[0] ? ` (${escapeHtml(alternateNames[0])})` : ''} — ${escapeHtml(profile.role || 'Full Stack Developer')}, ${escapeHtml(city)}</h1>`,
-    `<p>${escapeHtml(personName)} adalah seorang ${escapeHtml(profile.role || 'Full Stack Developer')} yang berdomisili di ${escapeHtml(locationLabel)}.</p>`,
+    `<h1>Portofolio ${escapeHtml(personName)}${nickParens ? escapeHtml(nickParens) : ''} — ${escapeHtml(role)}, ${escapeHtml(city)}</h1>`,
+    `<p>${escapeHtml(personName)}${hasNick ? ` (dikenal juga sebagai ${escapeHtml(personName)} ${escapeHtml(firstName)} / ${escapeHtml(firstName)})` : ''} adalah seorang ${escapeHtml(role)} yang berdomisili di ${escapeHtml(locationLabel)}.</p>`,
     `<p>${escapeHtml(profile.intro || '')}</p>`,
     `<p>${escapeHtml(profile.about || '')} ${escapeHtml(profile.aboutMore || '')}</p>`,
-    `<p>Website portofolio resmi: <a href="${escapeHtml(canonical)}">${escapeHtml(canonical)}</a>${profile.email ? ` | Email: ${escapeHtml(profile.email)}` : ''}</p>`,
+    `<p>Website portofolio resmi: <a href="${escapeHtml(canonical)}">${escapeHtml(canonical)}</a> (${escapeHtml(rootHost)})${profile.email ? ` | Email: ${escapeHtml(profile.email)}` : ''}</p>`,
     eduList ? `<h2>Pendidikan</h2><ul>${eduList}</ul>` : '',
     skillList ? `<h2>Keahlian &amp; Layanan</h2><ul>${skillList}</ul>` : '',
     projectList ? `<h2>Project Pilihan</h2><ul>${projectList}</ul>` : '',

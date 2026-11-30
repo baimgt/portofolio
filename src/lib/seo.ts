@@ -79,6 +79,54 @@ export function resolvePublicCity(content: Content): string {
   return resolvePublicLocation(content).split(',')[0].trim() || 'Parepare';
 }
 
+export function resolvePublicNickname(content: Content): string {
+  const personName = resolvePublicPersonName(content);
+  const firstName = content.profile.firstName?.trim() || '';
+  return firstName && !personName.toLowerCase().includes(firstName.toLowerCase()) ? firstName : '';
+}
+
+export function isBarePersonTitle(rawTitle: string | undefined, content: Content): boolean {
+  const normalized = String(rawTitle || '')
+    .trim()
+    .toLowerCase();
+  if (!normalized) return true;
+  const bareCandidates = [
+    resolvePublicPersonName(content),
+    content.profile.name,
+    content.profile.firstName,
+    content.profile.brand,
+  ]
+    .map((item) => String(item || '').trim().toLowerCase())
+    .filter(Boolean);
+  return bareCandidates.includes(normalized);
+}
+
+export function resolveHomeSeoTitle(content: Content): string {
+  const rawTitle = content.settings?.seoTitle?.trim() || '';
+  if (rawTitle && !isBarePersonTitle(rawTitle, content)) return rawTitle;
+  const personName = resolvePublicPersonName(content);
+  const nickname = resolvePublicNickname(content);
+  const role = content.profile.role || 'Full Stack Developer';
+  const city = resolvePublicCity(content);
+  const rootHost = normalizeOrigin(content.settings?.siteUrl)
+    .replace(/^https?:\/\//, '')
+    .replace(/^www\./i, '');
+  return `Portofolio ${personName} — ${role}, ${city}${nickname ? ` (${nickname})` : ''} | ${rootHost}`;
+}
+
+export function resolveHomeSeoDescription(content: Content): string {
+  const custom = content.settings?.seoDescription?.trim();
+  if (custom) return custom;
+  const personName = resolvePublicPersonName(content);
+  const nickname = resolvePublicNickname(content);
+  const role = content.profile.role || 'Full Stack Developer';
+  const locationLabel = resolvePublicLocation(content);
+  const rootHost = normalizeOrigin(content.settings?.siteUrl)
+    .replace(/^https?:\/\//, '')
+    .replace(/^www\./i, '');
+  return `Portofolio resmi ${personName}${nickname ? ` (${nickname})` : ''}, ${role} di ${locationLabel}. Profil, karya web & kontak: ${rootHost}.`;
+}
+
 function buildLocationPlace(locationText: string) {
   const parts = locationText
     .split(',')
@@ -117,7 +165,12 @@ export function syncSeoMetadata({
   const isAdmin = route.startsWith('/admin');
   const origin = normalizeOrigin(content.settings?.siteUrl);
   const host = origin.replace(/^https?:\/\//, '');
+  const rootHost = host.replace(/^www\./i, '');
   const personName = resolvePublicPersonName(content);
+  const firstName = content.profile.firstName?.trim() || '';
+  const hasNick = Boolean(firstName && !personName.toLowerCase().includes(firstName.toLowerCase()));
+  const nickParens = hasNick ? ` (${firstName})` : '';
+  const role = content.profile.role || 'Full Stack Developer';
   const locationLabel = resolvePublicLocation(content);
   const city = resolvePublicCity(content);
 
@@ -132,9 +185,12 @@ export function syncSeoMetadata({
   const alternateNames = Array.from(
     new Set([
       content.profile.name,
-      content.profile.firstName,
+      firstName,
       content.profile.brand,
+      hasNick ? `${personName} ${firstName}` : '',
+      hasNick ? `${personName} (${firstName})` : '',
       city ? `${personName} ${city}` : '',
+      hasNick && city ? `${personName} ${firstName} ${city}` : '',
     ]),
   ).filter((name) => name && name.trim().toLowerCase() !== personName.toLowerCase());
 
@@ -184,20 +240,24 @@ export function syncSeoMetadata({
   };
 
   if (route === '/') {
-    const title =
-      content.settings?.seoTitle?.trim() ||
-      `Portofolio ${personName} — ${content.profile.role}, ${city} | ${host}`;
-    const description =
-      content.settings?.seoDescription?.trim() ||
-      `Portofolio resmi ${personName}${alternateNames[0] ? ` (${alternateNames[0]})` : ''}, ${content.profile.role} berbasis di ${locationLabel}. ${content.profile.intro}`;
+    const title = resolveHomeSeoTitle(content);
+    const description = resolveHomeSeoDescription(content);
     const rawKeywords = content.settings?.seoKeywords?.trim() || '';
-    const extraTokens = [
-      personName,
-      `Portofolio ${personName}`,
-      `${personName} ${city}`,
-      host,
-      content.profile.role || 'Full Stack Developer',
-    ].filter((tok) => tok && !rawKeywords.toLowerCase().includes(tok.toLowerCase()));
+    const extraTokens = Array.from(
+      new Set([
+        personName,
+        firstName,
+        hasNick ? `${personName} ${firstName}` : '',
+        hasNick ? `${personName} ${firstName} Portofolio` : '',
+        `Portofolio ${personName}`,
+        `${personName} Portofolio`,
+        city ? `${personName} ${city}` : '',
+        `${personName} biz id`,
+        rootHost,
+        host,
+        role,
+      ]),
+    ).filter((tok) => tok && !rawKeywords.toLowerCase().includes(tok.toLowerCase()));
     const keywords = rawKeywords
       ? [rawKeywords, ...extraTokens].join(', ')
       : extraTokens.join(', ');
@@ -244,7 +304,21 @@ export function syncSeoMetadata({
           '@id': `${origin}/#website`,
           url: canonical,
           name: `Portofolio ${personName}`,
-          alternateName: [personName, `${personName} ${city}`, host],
+          description,
+          alternateName: Array.from(
+            new Set(
+              [
+                personName,
+                ...(hasNick
+                  ? [`${personName} ${firstName}`, `Portofolio ${personName} ${firstName}`]
+                  : []),
+                `Portofolio ${personName}`,
+                city ? `${personName} ${city}` : '',
+                rootHost,
+                host,
+              ].filter(Boolean),
+            ),
+          ),
           inLanguage: content.settings?.language || 'id',
         },
         {
@@ -252,14 +326,15 @@ export function syncSeoMetadata({
           '@id': `${origin}/#primaryimage`,
           url: image,
           contentUrl: image,
-          caption: `Foto resmi ${personName} — ${content.profile.role}, ${city}`,
+          caption: `Foto resmi ${personName}${nickParens} — ${role}, ${city}`,
         },
         personEntity,
         {
           '@type': 'ProfilePage',
           '@id': `${origin}/#profilepage`,
           url: canonical,
-          name: `Portofolio Resmi ${personName} — ${city}`,
+          name: `Portofolio Resmi ${personName}${nickParens} — ${city}`,
+          description,
           isPartOf: { '@id': `${origin}/#website` },
           primaryImageOfPage: { '@id': `${origin}/#primaryimage` },
           mainEntity: { '@id': `${origin}/#person` },
@@ -284,7 +359,7 @@ export function syncSeoMetadata({
   }
 
   if (project) {
-    const title = `${project.title} — ${personName} | ${host}`;
+    const title = `${project.title} — ${personName} | ${rootHost}`;
     const description = project.summary || project.description.slice(0, 160);
     const canonical = `${origin}/projects/${project.slug}`;
     const image = absoluteMediaUrl(origin, project.image);
@@ -296,6 +371,10 @@ export function syncSeoMetadata({
     upsertLink('canonical', canonical);
 
     upsertMeta('meta[property="og:type"]', { property: 'og:type', content: 'article' });
+    upsertMeta('meta[property="og:site_name"]', {
+      property: 'og:site_name',
+      content: `Portofolio ${personName}`,
+    });
     upsertMeta('meta[property="og:title"]', { property: 'og:title', content: title });
     upsertMeta('meta[property="og:description"]', {
       property: 'og:description',

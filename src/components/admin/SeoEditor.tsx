@@ -1,6 +1,14 @@
 import { AlertTriangle, CheckCircle2, CircleHelp, ExternalLink, Globe, Search } from 'lucide-react';
 import { Field } from './Fields';
-import { resolvePublicCity, resolvePublicLocation, validSocialLinks } from '../../lib/seo';
+import {
+  isBarePersonTitle,
+  resolveHomeSeoDescription,
+  resolveHomeSeoTitle,
+  resolvePublicCity,
+  resolvePublicLocation,
+  resolvePublicNickname,
+  validSocialLinks,
+} from '../../lib/seo';
 import type { AppSettings, Content, Profile } from '../../types';
 
 function extractVerificationToken(raw: string): string {
@@ -24,6 +32,7 @@ export function SeoEditor({
     (value.siteUrl ?? 'https://ibrahimabdullah.biz.id').trim() ||
     'https://ibrahimabdullah.biz.id';
   const host = siteUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const rootHost = host.replace(/^www\./i, '');
   const seoName = value.seoName ?? 'Ibrahim Abdullah';
   const seoLocation = value.seoLocation ?? 'Parepare, Sulawesi Selatan, Indonesia';
   const seoTitle = value.seoTitle ?? '';
@@ -33,14 +42,10 @@ export function SeoEditor({
 
   const effectiveLocation = resolvePublicLocation(content);
   const city = resolvePublicCity(content);
-  const previewTitle =
-    seoTitle.trim() || `Portofolio ${seoName || profile.name} — ${profile.role}, ${city} | ${host}`;
-  const previewDesc =
-    seoDescription.trim() ||
-    `Portofolio resmi ${seoName || profile.name} (${profile.name}), ${profile.role} berbasis di ${effectiveLocation}. ${profile.intro}`.slice(
-      0,
-      160,
-    );
+  const nickname = resolvePublicNickname(content);
+  const hasBareTitleOverride = Boolean(seoTitle.trim()) && isBarePersonTitle(seoTitle, content);
+  const previewTitle = resolveHomeSeoTitle(content);
+  const previewDesc = resolveHomeSeoDescription(content);
 
   const realSocialCount = validSocialLinks(content).length;
   const hasDummyEmail = profile.email === 'hello@Baim.dev';
@@ -51,7 +56,8 @@ export function SeoEditor({
 
   const hasWeakCustomTitle =
     Boolean(seoTitle.trim()) &&
-    (!seoTitle.toLowerCase().includes('portofolio') ||
+    (hasBareTitleOverride ||
+      !seoTitle.toLowerCase().includes('portofolio') ||
       !seoTitle.toLowerCase().includes(city.toLowerCase()));
 
   const checks = [
@@ -63,7 +69,9 @@ export function SeoEditor({
       ok: !hasWeakCustomTitle,
       text: !hasWeakCustomTitle
         ? `Judul Google optimal ("${previewTitle}").`
-        : `Judul Google saat ini ("${seoTitle}") belum memuat kata "Portofolio" atau "${city}". Klik "Pakai judul otomatis SEO" di bawah agar lebih kuat saat dicari.`,
+        : hasBareTitleOverride
+          ? `Judul khusus ("${seoTitle}") hanya berisi nama polos, jadi otomatis diperluas sistem ke "${previewTitle}". Anda bisa mengosongkan kolom Judul khusus.`
+          : `Judul Google saat ini ("${seoTitle}") belum memuat kata "Portofolio" atau "${city}". Klik "Pakai judul otomatis SEO" di bawah agar lebih kuat saat dicari.`,
     },
     {
       ok: realSocialCount > 0,
@@ -94,8 +102,9 @@ export function SeoEditor({
         <div>
           <h2>SEO, Google Search &amp; AI Overviews.</h2>
           <p>
-            Atur identitas resmi untuk pencarian &ldquo;Ibrahim Abdullah&rdquo;, &ldquo;Ibrahim
-            Abdullah Parepare&rdquo;, dan &ldquo;Portofolio Ibrahim Abdullah&rdquo;.
+            Atur identitas resmi untuk pencarian &ldquo;Ibrahim Abdullah Baim&rdquo;, &ldquo;Ibrahim
+            Abdullah Baim Portofolio&rdquo;, &ldquo;Ibrahim Abdullah Biz Id&rdquo;, dan
+            &ldquo;Portofolio Ibrahim Abdullah&rdquo;.
           </p>
         </div>
       </div>
@@ -163,13 +172,13 @@ export function SeoEditor({
             </Field>
             <Field
               label="Judul khusus di Google (opsional)"
-              hint="Kosongkan untuk otomatis memakai Portofolio Nama Lengkap — Role, Kota | Domain."
+              hint="Kosongkan untuk otomatis memakai Portofolio Nama Lengkap — Role, Kota (Baim) | Domain."
               wide
             >
               <input
                 value={seoTitle}
                 maxLength={200}
-                placeholder={`Portofolio ${seoName || profile.name} — ${profile.role}, ${city} | ${host}`}
+                placeholder={`Portofolio ${seoName || profile.name} — ${profile.role}, ${city}${nickname ? ` (${nickname})` : ''} | ${rootHost}`}
                 onChange={(event) => onChange({ ...value, seoTitle: event.target.value })}
               />
             </Field>
@@ -181,7 +190,8 @@ export function SeoEditor({
                   onClick={() => onChange({ ...value, seoTitle: '' })}
                 >
                   Pakai judul otomatis SEO (Portofolio {seoName || profile.name} — {profile.role},{' '}
-                  {city})
+                  {city}
+                  {nickname ? ` (${nickname})` : ''})
                 </button>
               </div>
             )}
@@ -202,7 +212,7 @@ export function SeoEditor({
               <input
                 value={seoKeywords}
                 maxLength={500}
-                placeholder="Ibrahim Abdullah, Portofolio Ibrahim Abdullah, Ibrahim Abdullah Parepare"
+                placeholder="Ibrahim Abdullah, Ibrahim Abdullah Baim, Ibrahim Abdullah Baim Portofolio, Ibrahim Abdullah Biz Id"
                 onChange={(event) => onChange({ ...value, seoKeywords: event.target.value })}
               />
             </Field>

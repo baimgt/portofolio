@@ -3,17 +3,19 @@ import { ArrowUp, ArrowUpRight } from 'lucide-react';
 import Signature from './Signature';
 import { Github, Instagram, Linkedin } from './BrandIcons';
 import { smoothScrollTo } from './Motion';
-import { resolvePublicCity, resolvePublicPersonName } from '../lib/seo';
+import { resolvePublicCity, resolvePublicNickname, resolvePublicPersonName } from '../lib/seo';
 import type { Content, Navigate } from '../types';
 
 export default function Footer({ content, navigate }: { content: Content; navigate: Navigate }) {
   const { profile, pages } = content;
   const publicName = resolvePublicPersonName(content);
+  const publicNickname = resolvePublicNickname(content);
   const publicCity = resolvePublicCity(content);
-  const copyrightName =
-    publicName && !profile.name.toLowerCase().includes(publicName.toLowerCase())
+  const copyrightName = publicNickname
+    ? `${publicName} (${publicNickname})`
+    : publicName && !profile.name.toLowerCase().includes(publicName.toLowerCase())
       ? `${publicName} (${profile.name})`
-      : profile.name;
+      : publicName || profile.name;
   const [signing, setSigning] = useState(false);
   return (
     <footer className="site-footer" id="footer">
