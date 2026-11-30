@@ -133,6 +133,7 @@ test('Vercel serverless handler handles rewritten /api and /uploads routes clean
 
     const sitemapRes = await fetch(`${base}/api?__path=/sitemap.xml`);
     assert.equal(sitemapRes.status, 200);
+    assert.equal(sitemapRes.headers.get('x-robots-tag'), 'noindex, follow');
     const sitemapXml = await sitemapRes.text();
     assert.match(sitemapXml, /https:\/\/ibrahimabdullah\.biz\.id\//);
     assert.match(sitemapXml, /<image:image>/);
@@ -180,10 +181,14 @@ test('Vercel serverless handler handles rewritten /api and /uploads routes clean
       const ssrHome = await fetch(`${base}/api?__path=/`);
       assert.equal(ssrHome.status, 200);
       assert.match(ssrHome.headers.get('content-type') || '', /text\/html/);
-      assert.match(ssrHome.headers.get('cache-control') || '', /no-store/);
+      assert.match(ssrHome.headers.get('cache-control') || '', /must-revalidate/);
       const ssrHtml = await ssrHome.text();
       assert.match(ssrHtml, /window\.__INITIAL_CONTENT__=/);
       assert.match(ssrHtml, /Vercel Test User/);
+
+      const ssrAdmin = await fetch(`${base}/api?__path=/admin`);
+      assert.equal(ssrAdmin.status, 200);
+      assert.equal(ssrAdmin.headers.get('x-robots-tag'), 'noindex, nofollow');
     }
   } finally {
     await new Promise((done) => server.close(done));

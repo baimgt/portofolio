@@ -34,14 +34,23 @@ export async function createApplication({
         return res.sendFile(join(root, 'dist', 'index.html'));
       }
       const content = await storage.getContent();
+      const pathname = req.path || '/';
       const { statusCode, html } = renderDocumentHtml({
         templateHtml,
         content,
-        pathname: req.path || '/',
+        pathname,
       });
       res.status(statusCode);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-store, must-revalidate');
+      if (pathname.startsWith('/admin')) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      } else if (statusCode >= 400) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Robots-Tag', 'noindex, follow');
+      } else {
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+      }
       return res.send(html);
     });
   }
